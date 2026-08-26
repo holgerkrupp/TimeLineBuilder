@@ -71,6 +71,60 @@ public final class GraphCanvasEditing: ObservableObject {
     public func zoomOut(by factor: CGFloat = 1.25) { setZoom(zoom / factor) }
     public func resetZoom() { setZoom(1) }
 
+    // MARK: Effective geometry
+
+    /// The config the interactive canvas actually renders with: the base config plus the current
+    /// lane/node offsets and the time-axis zoom. Hosts use this to lay out overlays, hit-test, scroll
+    /// to a node, or export — all aligned with what's drawn.
+    public func effectiveConfig(base: GraphLayoutConfig) -> GraphLayoutConfig {
+        var config = base
+        config.laneOffsets = laneOffsets
+        config.nodeOffsets = nodeOffsets
+        config.spacing = Self.scaled(base.spacing, byZoom: zoom)
+        return config
+    }
+
+    /// Lays out `graph` exactly as the canvas shows it (offsets + zoom applied).
+    public func layout(of graph: Graph, base: GraphLayoutConfig) -> GraphLayout {
+        GraphLayoutEngine(config: effectiveConfig(base: base)).layout(graph)
+    }
+
+    /// Scales the whole time axis by the zoom factor, including the minimum gap used for dense data.
+    public static func scaled(_ spacing: AxisSpacing, byZoom zoom: CGFloat) -> AxisSpacing {
+        switch spacing {
+        case let .uniform(pitch):
+            return .uniform(pitch: pitch * zoom)
+        case let .timeProportional(pointsPerSecond, minimumGap):
+            return .timeProportional(pointsPerSecond: pointsPerSecond * zoom, minimumGap: minimumGap * zoom)
+        }
+    }
+
+    // MARK: Persistable snapshot
+
+    /// A Codable capture of the manual arrangement (offsets + zoom). Selection is intentionally not
+    /// persisted. Hosts save this in their document and restore it to reopen with the same layout.
+    public struct Snapshot: Codable, Hashable, Sendable {
+        public var laneOffsets: [Int: CGFloat]
+        public var nodeOffsets: [String: CGFloat]
+        public var zoom: CGFloat
+
+        public init(laneOffsets: [Int: CGFloat] = [:], nodeOffsets: [String: CGFloat] = [:], zoom: CGFloat = 1) {
+            self.laneOffsets = laneOffsets
+            self.nodeOffsets = nodeOffsets
+            self.zoom = zoom
+        }
+    }
+
+    public var snapshot: Snapshot {
+        Snapshot(laneOffsets: laneOffsets, nodeOffsets: nodeOffsets, zoom: zoom)
+    }
+
+    public func restore(_ snapshot: Snapshot) {
+        laneOffsets = snapshot.laneOffsets
+        nodeOffsets = snapshot.nodeOffsets
+        setZoom(snapshot.zoom)
+    }
+
     // MARK: Alignment
 
     /// Aligns the selected nodes to a shared cross coordinate — their average — by nudging each node's

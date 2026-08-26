@@ -19,18 +19,22 @@ struct LaneAllocator {
     }
 
     /// Returns `nodeID -> lane` for every node.
+    ///
+    /// `singletonStaggerWidth` > 1 fans unpinned single-node chains across that many lanes instead of
+    /// stacking them all into lane 0 (see `GraphLayoutConfig.singletonStaggerWidth`).
     static func allocate(
         orderedNodeIDs: [String],
         nodesByID: [String: GraphNode],
         edges: [GraphEdge],
-        axisPositions: [String: CGFloat]
+        axisPositions: [String: CGFloat],
+        singletonStaggerWidth: Int = 1
     ) -> [String: Int] {
         let chains = buildChains(
             orderedNodeIDs: orderedNodeIDs,
             edges: edges,
             axisPositions: axisPositions
         )
-        return colorize(chains: chains, nodesByID: nodesByID)
+        return colorize(chains: chains, nodesByID: nodesByID, singletonStaggerWidth: singletonStaggerWidth)
     }
 
     // MARK: Chain construction
@@ -85,7 +89,7 @@ struct LaneAllocator {
 
     // MARK: Interval coloring
 
-    private static func colorize(chains rawChains: [Chain], nodesByID: [String: GraphNode]) -> [String: Int] {
+    private static func colorize(chains rawChains: [Chain], nodesByID: [String: GraphNode], singletonStaggerWidth: Int) -> [String: Int] {
         // Resolve each chain's pin (first node in the chain that pins a lane).
         var chains = rawChains
         for index in chains.indices {
@@ -116,8 +120,19 @@ struct LaneAllocator {
             place(chain, inLane: chain.pinnedLane ?? 0)
         }
 
+        // Single-node chains (standalone items with no sequel) get a rotating starting lane so they
+        // fan out instead of all stacking into lane 0; multi-node chains keep packing from lane 0.
+        // Either way the greedy search below still bumps a chain up past any lane it would overlap.
+        let staggerWidth = max(1, singletonStaggerWidth)
+        var staggerCursor = 0
         for chain in unpinned {
-            var lane = 0
+            var lane: Int
+            if staggerWidth > 1 && chain.nodeIDs.count == 1 {
+                lane = staggerCursor % staggerWidth
+                staggerCursor += 1
+            } else {
+                lane = 0
+            }
             while overlaps((chain.minPos, chain.maxPos), inLane: lane) {
                 lane += 1
             }

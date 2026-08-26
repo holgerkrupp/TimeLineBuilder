@@ -1,5 +1,10 @@
 #if canImport(SwiftUI)
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Pure-geometry drawing helpers, carved out of gitMenu's `GitGraphCanvas` and made
 /// orientation-agnostic. They take screen-space points and know nothing about the graph model.
@@ -92,7 +97,7 @@ enum GraphDrawingPrimitives {
 
 extension Color {
     /// Bridges the model's platform-neutral `GraphColor` into SwiftUI.
-    init(_ graphColor: GraphColor) {
+    public init(_ graphColor: GraphColor) {
         self.init(
             .sRGB,
             red: graphColor.red,
@@ -100,6 +105,21 @@ extension Color {
             blue: graphColor.blue,
             opacity: graphColor.opacity
         )
+    }
+}
+
+extension GraphColor {
+    /// Resolves a SwiftUI `Color` into a platform-neutral `GraphColor` (sRGB). Lets a host bind a
+    /// `ColorPicker` directly to model colors.
+    public init(_ color: Color) {
+        #if os(macOS)
+        let native = NSColor(color).usingColorSpace(.sRGB) ?? NSColor.black
+        #else
+        let native = UIColor(color)
+        #endif
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        native.getRed(&r, green: &g, blue: &b, alpha: &a)
+        self.init(red: Double(r), green: Double(g), blue: Double(b), opacity: Double(a))
     }
 }
 #endif

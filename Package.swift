@@ -8,7 +8,8 @@ let package = Package(
     platforms: [
         // Canvas / GraphicsContext require macOS 13+. The model and layout layers are
         // platform-neutral; only the rendering layer needs this floor.
-        .macOS(.v13)
+        .macOS(.v13),
+        .iOS(.v17)
     ],
     products: [
         // Products define the executables and libraries a package produces, making them visible to other packages.

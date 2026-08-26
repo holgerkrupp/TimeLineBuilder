@@ -27,7 +27,8 @@ public struct GraphLayoutEngine {
             orderedNodeIDs: orderedIDs,
             nodesByID: nodesByID,
             edges: graph.edges,
-            axisPositions: axisPositions
+            axisPositions: axisPositions,
+            singletonStaggerWidth: config.singletonStaggerWidth
         )
 
         // Resolve node positions.
@@ -65,6 +66,8 @@ public struct GraphLayoutEngine {
             routed.append(
                 RoutedEdge(
                     id: edge.id,
+                    sourceID: edge.from,
+                    targetID: edge.to,
                     kind: edge.kind,
                     style: edge.style,
                     from: from,
@@ -121,20 +124,28 @@ public struct GraphLayoutEngine {
         return rank
     }
 
-    /// A total order along the time axis. When every node is timestamped we sort purely by time;
-    /// otherwise by ordinal then topological rank. Input index is the final tiebreaker.
+    /// A total order along the time axis. Timestamped nodes sort by time even when some imported rows
+    /// have no date; undated nodes fall back to ordinal, topology, then input order after dated nodes.
     private func orderNodes(_ nodes: [GraphNode], topoRank: [String: Int], inputIndex: [String: Int]) -> [String] {
-        let allTimestamped = !nodes.isEmpty && nodes.allSatisfy { $0.timestamp != nil }
-        return nodes.sorted { a, b in
-            if allTimestamped, let ta = a.timestamp, let tb = b.timestamp, ta != tb {
-                return ta < tb
-            }
-            if !allTimestamped {
-                if let oa = a.ordinal, let ob = b.ordinal, oa != ob { return oa < ob }
-                let ra = topoRank[a.id] ?? 0, rb = topoRank[b.id] ?? 0
-                if ra != rb { return ra < rb }
-            }
+        func fallbackLess(_ a: GraphNode, _ b: GraphNode) -> Bool {
+            if let oa = a.ordinal, let ob = b.ordinal, oa != ob { return oa < ob }
+            let ra = topoRank[a.id] ?? 0, rb = topoRank[b.id] ?? 0
+            if ra != rb { return ra < rb }
             return (inputIndex[a.id] ?? 0) < (inputIndex[b.id] ?? 0)
+        }
+
+        return nodes.sorted { a, b in
+            switch (a.timestamp, b.timestamp) {
+            case let (ta?, tb?):
+                if ta != tb { return ta < tb }
+                return fallbackLess(a, b)
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            case (nil, nil):
+                return fallbackLess(a, b)
+            }
         }.map(\.id)
     }
 

@@ -39,6 +39,11 @@ public struct GraphLayoutConfig: Sendable {
     /// Per-node manual nudge along the cross axis, added on top of the node's lane position. Pulling a
     /// node off its lane line bends the segments running through it. Keyed by node id.
     public var nodeOffsets: [String: CGFloat]
+    /// How many lanes single-node chains (a standalone item with no continuation/sequel) are spread
+    /// across when they aren't pinned. `1` keeps the classic "lowest free lane" packing, which stacks
+    /// all non-overlapping singletons into lane 0. A value > 1 rotates each singleton's starting lane
+    /// through `0..<width` so standalone items fan out a little instead of piling into one column.
+    public var singletonStaggerWidth: Int
     public var palette: GraphPalette
 
     public init(
@@ -50,6 +55,7 @@ public struct GraphLayoutConfig: Sendable {
         labelAllowance: CGFloat = 150,
         laneOffsets: [Int: CGFloat] = [:],
         nodeOffsets: [String: CGFloat] = [:],
+        singletonStaggerWidth: Int = 1,
         palette: GraphPalette = .default
     ) {
         self.orientation = orientation
@@ -60,6 +66,7 @@ public struct GraphLayoutConfig: Sendable {
         self.labelAllowance = labelAllowance
         self.laneOffsets = laneOffsets
         self.nodeOffsets = nodeOffsets
+        self.singletonStaggerWidth = max(1, singletonStaggerWidth)
         self.palette = palette
     }
 

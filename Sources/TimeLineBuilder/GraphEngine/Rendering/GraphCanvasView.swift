@@ -30,7 +30,7 @@ public struct GraphCanvasView: View {
     }
 
     public var body: some View {
-        Canvas { context, size in
+        Canvas(rendersAsynchronously: true) { context, size in
             // Background grid, behind everything.
             drawGrid(in: &context, size: size)
             // Edges next so nodes sit on top.
@@ -48,12 +48,11 @@ public struct GraphCanvasView: View {
     }
 
     private func drawGrid(in context: inout GraphicsContext, size: CGSize) {
-        guard let grid, let scale = layout.timeScale else { return }
-        let axisLength = layout.orientation == .vertical ? size.height : size.width
+        guard let grid, layout.timestampRange != nil else { return }
 
         // Months first so year lines sit on top where they coincide (Jan 1).
         if grid.months.isVisible {
-            for position in scale.gridPositions(component: .month, axisLength: axisLength) {
+            for position in layout.gridPositions(component: .month) {
                 GraphDrawingPrimitives.strokeGridLine(
                     atAxis: position,
                     orientation: layout.orientation,
@@ -65,7 +64,7 @@ public struct GraphCanvasView: View {
             }
         }
         if grid.years.isVisible {
-            for position in scale.gridPositions(component: .year, axisLength: axisLength) {
+            for position in layout.gridPositions(component: .year) {
                 GraphDrawingPrimitives.strokeGridLine(
                     atAxis: position,
                     orientation: layout.orientation,

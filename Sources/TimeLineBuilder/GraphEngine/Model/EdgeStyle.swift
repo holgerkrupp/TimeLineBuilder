@@ -1,7 +1,7 @@
 import CoreGraphics
 
 /// Stroke pattern for an edge.
-public enum LineStyle: Sendable, Hashable {
+public enum LineStyle: String, Sendable, Hashable, Codable, CaseIterable {
     case solid
     case dashed
     case dotted
@@ -22,7 +22,7 @@ public enum LineStyle: Sendable, Hashable {
 }
 
 /// Semantic line weight; resolved to points by the renderer.
-public enum LineWidth: Sendable, Hashable {
+public enum LineWidth: String, Sendable, Hashable, Codable, CaseIterable {
     case thin
     case regular
     case thick
@@ -37,7 +37,7 @@ public enum LineWidth: Sendable, Hashable {
 }
 
 /// Visual description of an edge. A `nil` color means "derive from the source node's lane color".
-public struct EdgeStyle: Sendable, Hashable {
+public struct EdgeStyle: Sendable, Hashable, Codable {
     public var lineStyle: LineStyle
     public var width: LineWidth
     public var color: GraphColor?

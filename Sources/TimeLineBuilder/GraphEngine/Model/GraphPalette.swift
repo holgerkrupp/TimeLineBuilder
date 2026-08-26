@@ -4,7 +4,7 @@ import Foundation
 ///
 /// The model deliberately avoids importing SwiftUI so it stays usable in any context. The rendering
 /// layer converts `GraphColor` into a SwiftUI `Color` at draw time.
-public struct GraphColor: Hashable, Sendable {
+public struct GraphColor: Hashable, Sendable, Codable {
     public var red: Double
     public var green: Double
     public var blue: Double
@@ -37,7 +37,7 @@ extension GraphColor {
 }
 
 /// Maps lane indices to colors, cycling through a fixed set the way the git renderer did.
-public struct GraphPalette: Sendable {
+public struct GraphPalette: Sendable, Hashable, Codable {
     public var laneColors: [GraphColor]
 
     public init(laneColors: [GraphColor] = GraphPalette.defaultLaneColors) {

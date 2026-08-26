@@ -361,3 +361,114 @@ private func consecutiveGaps(_ values: [CGFloat]) -> [CGFloat] {
         try graph.validate()
     }
 }
+
+// MARK: - Cluster bands
+
+/// Lays out the given pinned-lane nodes and returns the cluster bands for them.
+private func clusterBands(
+    lanesByNode: [(id: String, lane: Int, cluster: String)],
+    minimumNodeCount: Int = 1
+) -> [ClusterBand] {
+    let graph = Graph(
+        nodes: lanesByNode.enumerated().map { offset, entry in
+            GraphNode(id: entry.id, timestamp: year(1990 + offset), pinnedLane: entry.lane)
+        },
+        edges: []
+    )
+    let config = GraphLayoutConfig(spacing: .uniform(pitch: 50))
+    let layout = GraphLayoutEngine(config: config).layout(graph)
+    let clusterByNode = Dictionary(uniqueKeysWithValues: lanesByNode.map { ($0.id, $0.cluster) })
+    return ClusterBandLayout.bands(
+        layout: layout,
+        config: config,
+        minimumNodeCount: minimumNodeCount,
+        clusterForNode: { clusterByNode[$0.id] ?? "" },
+        colorForCluster: { _, _ in .main }
+    )
+}
+
+@Test func clusterBandMergesContiguousLanes() throws {
+    // A cluster across two adjacent lanes reads as ONE band spanning both, and reports both lanes so
+    // a host can drag the whole cluster.
+    let bands = clusterBands(lanesByNode: [
+        ("a", 0, "X"), ("b", 0, "X"),
+        ("c", 1, "X"), ("d", 1, "X"),
+    ])
+    #expect(bands.count == 1)
+    #expect(bands.first?.cluster == "X")
+    #expect(bands.first?.lanes == [0, 1])
+}
+
+@Test func clusterBandSplitsOnLaneGap() throws {
+    // Same cluster on lanes 0 and 2 (a gap at lane 1) splits into two contiguous-run bands, each
+    // carrying only its own lane.
+    let bands = clusterBands(lanesByNode: [
+        ("a", 0, "X"), ("b", 0, "X"),
+        ("c", 2, "X"), ("d", 2, "X"),
+    ]).sorted { ($0.lanes.first ?? 0) < ($1.lanes.first ?? 0) }
+    #expect(bands.count == 2)
+    #expect(bands.allSatisfy { $0.cluster == "X" })
+    #expect(bands.map(\.lanes) == [[0], [2]])
+}
+
+@Test func clusterBandGatesOnTotalNodeCount() throws {
+    // The minimum-count gate looks at the whole cluster, not per lane: a 4-node cluster spread one
+    // node per lane is kept as a unit, while a 2-node cluster is dropped under a threshold of 3.
+    let spread = clusterBands(lanesByNode: [
+        ("a", 0, "X"), ("b", 1, "X"), ("c", 2, "X"), ("d", 3, "X"),
+    ], minimumNodeCount: 3)
+    #expect(spread.count == 1)
+
+    let tooSmall = clusterBands(lanesByNode: [
+        ("a", 0, "X"), ("b", 1, "X"),
+    ], minimumNodeCount: 3)
+    #expect(tooSmall.isEmpty)
+}
+
+// MARK: - Singleton staggering
+
+/// Lanes assigned to a row of standalone (no-edge) nodes, in input order.
+private func singletonLanes(count: Int, staggerWidth: Int) -> [Int] {
+    let graph = Graph(
+        nodes: (0..<count).map { GraphNode(id: "n\($0)", timestamp: year(1990 + $0)) },
+        edges: []
+    )
+    let config = GraphLayoutConfig(spacing: .uniform(pitch: 50), singletonStaggerWidth: staggerWidth)
+    let layout = GraphLayoutEngine(config: config).layout(graph)
+    let laneByID = Dictionary(uniqueKeysWithValues: layout.nodes.map { ($0.id, $0.lane) })
+    return (0..<count).map { laneByID["n\($0)"] ?? -1 }
+}
+
+@Test func singletonsStackInLaneZeroWithoutStagger() throws {
+    #expect(singletonLanes(count: 5, staggerWidth: 1) == [0, 0, 0, 0, 0])
+}
+
+@Test func singletonsFanOutWhenStaggered() throws {
+    // Width 3 rotates start lanes 0,1,2,0,1,2 — none overlap (distinct points), so they land there.
+    #expect(singletonLanes(count: 6, staggerWidth: 3) == [0, 1, 2, 0, 1, 2])
+}
+
+@Test func staggerLeavesMultiNodeChainsPacked() throws {
+    // A 3-game series (continuation chain) plus standalone items: the series still gets a clean lane
+    // from 0, while singletons fan out around it.
+    let graph = Graph(
+        nodes: [
+            GraphNode(id: "s1", timestamp: year(1991)),
+            GraphNode(id: "s2", timestamp: year(1993)),
+            GraphNode(id: "s3", timestamp: year(1995)),
+            GraphNode(id: "one", timestamp: year(2000)),
+            GraphNode(id: "two", timestamp: year(2001)),
+        ],
+        edges: [
+            GraphEdge(from: "s1", to: "s2", kind: .continuation),
+            GraphEdge(from: "s2", to: "s3", kind: .continuation),
+        ]
+    )
+    let config = GraphLayoutConfig(spacing: .uniform(pitch: 50), singletonStaggerWidth: 3)
+    let layout = GraphLayoutEngine(config: config).layout(graph)
+    let lane = Dictionary(uniqueKeysWithValues: layout.nodes.map { ($0.id, $0.lane) })
+    // The series shares one lane across all three games.
+    #expect(lane["s1"] == lane["s2"] && lane["s2"] == lane["s3"])
+    // The two later standalones sit on different lanes (staggered), not stacked together.
+    #expect(lane["one"] != lane["two"])
+}

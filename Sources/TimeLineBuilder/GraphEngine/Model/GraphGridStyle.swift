@@ -5,9 +5,9 @@ import CoreGraphics
 ///
 /// Year and month lines are configured independently, each with its own visibility, color, and width,
 /// so a caller can show, say, faint month lines under bolder year lines — or only years.
-public struct GraphGridStyle: Sendable {
+public struct GraphGridStyle: Sendable, Hashable, Codable {
     /// One level of the grid (years or months).
-    public struct Line: Sendable {
+    public struct Line: Sendable, Hashable, Codable {
         public var isVisible: Bool
         public var color: GraphColor
         public var width: CGFloat
